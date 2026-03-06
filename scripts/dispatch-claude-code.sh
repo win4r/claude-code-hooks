@@ -26,18 +26,20 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-RESULT_DIR="/home/ubuntu/clawd/data/claude-code-results"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+RESULT_DIR="${CLAUDE_CODE_RESULTS_DIR:-$PROJECT_ROOT/data/claude-code-results}"
 META_FILE="${RESULT_DIR}/task-meta.json"
-OUTPUT_FILE="/tmp/claude-code-output.txt"
+OUTPUT_FILE="${RESULT_DIR}/claude-code-output.txt"
 TASK_OUTPUT="${RESULT_DIR}/task-output.txt"
-RUNNER="/home/ubuntu/clawd/skills/claude-code-clawdbot/scripts/claude_code_run.py"
+RUNNER="${CLAUDE_CODE_RUNNER:-$SCRIPT_DIR/claude_code_run.py}"
+NOTIFY_HOOK="${CLAUDE_CODE_NOTIFY_HOOK:-$PROJECT_ROOT/hooks/notify-agi.sh}"
 
 # Defaults
 PROMPT=""
 TASK_NAME="adhoc-$(date +%s)"
 TELEGRAM_GROUP=""
 CALLBACK_SESSION=""
-WORKDIR="/home/ubuntu/clawd"
+WORKDIR="${CLAUDE_CODE_WORKDIR:-$PROJECT_ROOT}"
 AGENT_TEAMS=""
 TEAMMATE_MODE=""
 PERMISSION_MODE=""
@@ -106,7 +108,7 @@ if [ -n "$ALLOWED_TOOLS" ]; then
 fi
 
 # ---- 4. Set environment ----
-export OPENCLAW_GATEWAY_TOKEN="${OPENCLAW_GATEWAY_TOKEN:-477d47934e5f6b02bfb823ba681bb743eae55479b7d260e8}"
+export OPENCLAW_GATEWAY_TOKEN="${OPENCLAW_GATEWAY_TOKEN:-}"
 export OPENCLAW_GATEWAY="${OPENCLAW_GATEWAY:-http://127.0.0.1:18789}"
 
 if [ -n "$MODEL" ]; then
@@ -119,7 +121,7 @@ echo "   Command: ${CMD[*]}"
 echo ""
 
 # Use tee to capture output while also displaying it
-"${CMD[@]}" 2>&1 | tee "$TASK_OUTPUT"
+"${CMD[@]}" 2>&1 | tee "$TASK_OUTPUT" "$OUTPUT_FILE"
 EXIT_CODE=${PIPESTATUS[0]}
 
 echo ""
@@ -132,6 +134,12 @@ if [ -f "$META_FILE" ]; then
     jq --arg code "$EXIT_CODE" --arg ts "$(date -Iseconds)" \
         '. + {exit_code: ($code | tonumber), completed_at: $ts, status: "done"}' \
         "$META_FILE" > "${META_FILE}.tmp" && mv "${META_FILE}.tmp" "$META_FILE"
+fi
+
+# Finalize result files once more after metadata/output are fully written.
+# The Stop hook can fire before tee flush or before completion metadata lands.
+if [ -x "$NOTIFY_HOOK" ]; then
+    CLAUDE_CODE_HOOK_BYPASS_LOCK=1 "$NOTIFY_HOOK" </dev/null || true
 fi
 
 exit $EXIT_CODE
