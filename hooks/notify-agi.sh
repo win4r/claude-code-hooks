@@ -5,10 +5,10 @@
 
 set -uo pipefail
 
-LOG="/home/ubuntu/clawd/data/claude-code-results/hook.log"
-RESULT_DIR="/home/ubuntu/clawd/data/claude-code-results"
+RESULT_DIR="${HOME}/clawd/data/claude-code-results"
+LOG="${RESULT_DIR}/hook.log"
 META_FILE="${RESULT_DIR}/task-meta.json"
-OPENCLAW_BIN="/home/ubuntu/.npm-global/bin/openclaw"
+OPENCLAW_BIN="$(which openclaw 2>/dev/null || echo "")"
 
 mkdir -p "$RESULT_DIR"
 
@@ -74,11 +74,19 @@ fi
 # ---- 读取任务元数据 ----
 TASK_NAME="unknown"
 TELEGRAM_GROUP=""
+CODEX_REVIEW="false"
 
 if [ -f "$META_FILE" ]; then
     TASK_NAME=$(jq -r '.task_name // "unknown"' "$META_FILE" 2>/dev/null || echo "unknown")
     TELEGRAM_GROUP=$(jq -r '.telegram_group // ""' "$META_FILE" 2>/dev/null || echo "")
-    log "Meta: task=$TASK_NAME group=$TELEGRAM_GROUP"
+    CODEX_REVIEW=$(jq -r '.codex_review // false' "$META_FILE" 2>/dev/null || echo "false")
+    log "Meta: task=$TASK_NAME group=$TELEGRAM_GROUP codex_review=$CODEX_REVIEW"
+fi
+
+# ---- codex_review 模式：跳过 Telegram，由 dispatch 在评审完成后统一发送 ----
+if [ "$CODEX_REVIEW" = "true" ]; then
+    log "codex_review=true: skipping Telegram, dispatch will notify after review loop"
+    # 仍然写 latest.json 和 pending-wake.json 供状态追踪
 fi
 
 # ---- 写入结果 JSON ----
@@ -95,8 +103,8 @@ jq -n \
 
 log "Wrote latest.json"
 
-# ---- 方式1: 直接发 Telegram 消息（如果有目标群组）----
-if [ -n "$TELEGRAM_GROUP" ] && [ -x "$OPENCLAW_BIN" ]; then
+# ---- 方式1: 直接发 Telegram 消息（如果有目标群组，且非 codex_review 模式）----
+if [ "$CODEX_REVIEW" != "true" ] && [ -n "$TELEGRAM_GROUP" ] && [ -x "$OPENCLAW_BIN" ]; then
     SUMMARY=$(echo "$OUTPUT" | tail -c 1000 | tr '\n' ' ')
     MSG="🤖 *Claude Code 任务完成*
 📋 任务: ${TASK_NAME}
