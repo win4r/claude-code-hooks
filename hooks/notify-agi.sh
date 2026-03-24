@@ -49,13 +49,24 @@ touch "$LOCK_FILE"
 OUTPUT=""
 
 # 等待 tee 管道 flush（hook 可能在 pipe 写完前触发）
-sleep 1
+wait_for_flush() {
+    local file="$1" max_wait=10 prev_size=-1
+    for ((i=0; i<max_wait; i++)); do
+        local size=$(wc -c < "$file" 2>/dev/null || echo 0)
+        [ "$size" -gt 0 ] && [ "$size" -eq "$prev_size" ] && return 0
+        prev_size=$size
+        sleep 0.5
+    done
+}
+TASK_OUTPUT_TMP="${RESULT_DIR}/task-output.txt"
+[ -f "$TASK_OUTPUT_TMP" ] && wait_for_flush "$TASK_OUTPUT_TMP"
 
 # 来源1: task-output.txt (dispatch 脚本 tee 写入)
 TASK_OUTPUT="${RESULT_DIR}/task-output.txt"
 if [ -f "$TASK_OUTPUT" ] && [ -s "$TASK_OUTPUT" ]; then
     OUTPUT=$(tail -c 4000 "$TASK_OUTPUT")
     log "Output from task-output.txt (${#OUTPUT} chars)"
+    OUTPUT=$(echo "$OUTPUT" | sed 's/\x1b\[[0-9;]*[a-zA-Z]//g; s/\x1b\][^\x07]*\x07//g; s/\x1b(B//g')
 fi
 
 # 来源2: /tmp/claude-code-output.txt
