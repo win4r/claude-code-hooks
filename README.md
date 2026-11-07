@@ -1,3 +1,5 @@
+[哔哩哔哩主页](https://space.bilibili.com/3493277319825652)
+
 # Claude Code Stop Hook — 任务完成自动回调
 
 当 Claude Code（含 Agent Teams）完成任务后，自动：
