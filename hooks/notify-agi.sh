@@ -5,10 +5,12 @@
 
 set -uo pipefail
 
-LOG="/home/ubuntu/clawd/data/claude-code-results/hook.log"
-RESULT_DIR="/home/ubuntu/clawd/data/claude-code-results"
+HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(cd "$HOOK_DIR/.." && pwd)"
+RESULT_DIR="${CLAUDE_CODE_RESULTS_DIR:-$PROJECT_ROOT/data/claude-code-results}"
+LOG="${RESULT_DIR}/hook.log"
 META_FILE="${RESULT_DIR}/task-meta.json"
-OPENCLAW_BIN="/home/ubuntu/.npm-global/bin/openclaw"
+OPENCLAW_BIN="${OPENCLAW_BIN:-$(command -v openclaw 2>/dev/null || true)}"
 
 mkdir -p "$RESULT_DIR"
 
@@ -34,7 +36,7 @@ log "session=$SESSION_ID cwd=$CWD event=$EVENT"
 LOCK_FILE="${RESULT_DIR}/.hook-lock"
 LOCK_AGE_LIMIT=30  # 30秒内重复触发视为同一任务
 
-if [ -f "$LOCK_FILE" ]; then
+if [ "${CLAUDE_CODE_HOOK_BYPASS_LOCK:-0}" != "1" ] && [ -f "$LOCK_FILE" ]; then
     LOCK_TIME=$(stat -c %Y "$LOCK_FILE" 2>/dev/null || echo 0)
     NOW=$(date +%s)
     AGE=$(( NOW - LOCK_TIME ))
@@ -58,10 +60,11 @@ if [ -f "$TASK_OUTPUT" ] && [ -s "$TASK_OUTPUT" ]; then
     log "Output from task-output.txt (${#OUTPUT} chars)"
 fi
 
-# 来源2: /tmp/claude-code-output.txt
-if [ -z "$OUTPUT" ] && [ -f "/tmp/claude-code-output.txt" ] && [ -s "/tmp/claude-code-output.txt" ]; then
-    OUTPUT=$(tail -c 4000 /tmp/claude-code-output.txt)
-    log "Output from /tmp fallback (${#OUTPUT} chars)"
+# 来源2: fallback output file from dispatch/run script
+FALLBACK_OUTPUT="${CLAUDE_CODE_OUTPUT_FILE:-${RESULT_DIR}/claude-code-output.txt}"
+if [ -z "$OUTPUT" ] && [ -f "$FALLBACK_OUTPUT" ] && [ -s "$FALLBACK_OUTPUT" ]; then
+    OUTPUT=$(tail -c 4000 "$FALLBACK_OUTPUT")
+    log "Output from fallback file (${#OUTPUT} chars)"
 fi
 
 # 来源3: 工作目录

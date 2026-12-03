@@ -39,6 +39,15 @@ dispatch-claude-code.sh
 | `scripts/dispatch-claude-code.sh` | 任意位置 | 一键派发任务 |
 | `scripts/claude_code_run.py` | 任意位置 | Claude Code PTY 运行器 |
 
+### 可配置环境变量
+
+- `CLAUDE_CODE_RESULTS_DIR`：结果目录
+- `CLAUDE_CODE_RUNNER`：`claude_code_run.py` 路径
+- `CLAUDE_CODE_NOTIFY_HOOK`：hook 脚本路径
+- `CLAUDE_CODE_WORKDIR`：默认工作目录
+- `CLAUDE_CODE_OUTPUT_FILE`：fallback 输出文件
+- `OPENCLAW_BIN`：`openclaw` CLI 路径
+
 ## 使用方法
 
 ### 基础任务
@@ -88,11 +97,27 @@ dispatch-claude-code.sh \
 }
 ```
 
+### Windows / Git Bash 注意事项
+
+如果你在 Windows 上使用 Claude Code hook，`command` 通常会被 bash 解释，而不是 `cmd.exe`。
+因此应使用**带引号的正斜杠绝对路径**，例如：
+
+```json
+{
+  "hooks": {
+    "Stop": [{"hooks": [{"type": "command", "command": "\"C:/Python312/python.exe\" \"C:/path/to/notify_agi.py\"", "timeout": 15}]}]
+  }
+}
+```
+
+否则反斜杠路径可能被 bash 吞掉，表现为 `command not found`。
+
 ## 防重复机制
 
 Hook 在 Stop 和 SessionEnd 都会触发。脚本使用 `.hook-lock` 文件去重：
 - 30秒内重复触发自动跳过
 - 只处理第一个事件（通常是 Stop）
+- `dispatch-claude-code.sh` 会在 Claude 退出后再补跑一次 notifier，确保 `task-output.txt` 和最终 metadata 已落盘时，`latest.json` 不会还是空结果
 
 ## 结果文件
 
